@@ -662,9 +662,17 @@ class SparkSchedulerMixin:
                 ev.value,
                 ev.value_row,
             )
-            self.grammar_compile_error_reqs[req_id] = (
+            # The 1209 vLLM base types this map as dict[str, RequestError] (EngineCoreOutput.error). A plain str
+            # here fails msgspec decoding in the API process and takes the whole server down (UON 2026-12-10 11:14).
+            msg = (
                 f"Numerical corruption (NaN/Inf or runaway residual {ev.value:g} "
                 f"at row {ev.value_row}) detected during generation."
             )
+            try:
+                from vllm.outputs import RequestError
+            except ImportError:  # older vLLM base: the map held plain strings
+                self.grammar_compile_error_reqs[req_id] = msg
+            else:
+                self.grammar_compile_error_reqs[req_id] = RequestError(code="generation_error", message=msg)
         if events_copied and not model_runner_output.sink_events:
             model_runner_output.sink_events = None
